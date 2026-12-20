@@ -21,8 +21,8 @@ on:
       compiler:
         description: "Kompiler"
         type: choice
-        options: [gcc, clang]
-        default: gcc
+        options: [clang, gcc]
+        default: clang
 
 permissions:
   contents: read
@@ -37,7 +37,7 @@ jobs:
       - name: Cek config bawaan HP
         run: |
           if [ ! -s config/stock_config ]; then
-            echo "::error::Berkas config/stock_config belum ada. Buat di HP: zcat /proc/config.gz > /sdcard/Download/stock_config lalu unggah ke folder config/"
+            echo "::error::stock_config belum ada. Buat di HP: zcat /proc/config.gz > /sdcard/Download/stock_config lalu unggah ke folder config/"
             exit 1
           fi
 
@@ -47,6 +47,7 @@ jobs:
           sudo apt-get install -y gcc-aarch64-linux-gnu bc bison flex libssl-dev libelf-dev make clang lld llvm kmod unzip file
 
       - name: Unduh paket sumber kernel
+        id: unduh
         env:
           GH_TOKEN: ${{ github.token }}
           KERNEL_URL: ${{ inputs.kernel_url }}
@@ -54,21 +55,51 @@ jobs:
           ASSET_NAME: ${{ inputs.asset_name }}
         run: |
           mkdir -p dl
-          if [ -n "$KERNEL_URL" ]; then
-            curl -fL --retry 3 -o dl/source.pkg "$KERNEL_URL"
-          else
-            gh release download "$RELEASE_TAG" -p "$ASSET_NAME" -D dl
-            mv "dl/$ASSET_NAME" dl/source.pkg
-          fi
-          ls -lh dl
+          {
+            if [ -n "$KERNEL_URL" ]; then
+              curl -fL --retry 3 -o dl/source.pkg "$KERNEL_URL"
+            else
+              gh release download "$RELEASE_TAG" -p "$ASSET_NAME" -D dl
+              mv "dl/$ASSET_NAME" dl/source.pkg
+            fi
+            ls -lh dl
+          } 2>&1 | tee unduh.log
 
       - name: Build modul
+        id: build
+        shell: bash
         env:
           EXPECT_RELEASE: ${{ inputs.expect_release }}
           COMPILER: ${{ inputs.compiler }}
-        run: bash src/build.sh dl/source.pkg
+        run: |
+          set -o pipefail
+          bash src/build.sh dl/source.pkg 2>&1 | tee build.log
 
-      - name: Unggah hasil
+      - name: Laporan diagnostik
+        if: ${{ always() }}
+        env:
+          EXPECT_RELEASE: ${{ inputs.expect_release }}
+          COMPILER: ${{ inputs.compiler }}
+          OUTCOME_DOWNLOAD: ${{ steps.unduh.outcome }}
+          OUTCOME_BUILD: ${{ steps.build.outcome }}
+        run: |
+          [ -f build.log ] || { [ -f unduh.log ] && cp unduh.log build.log; } || true
+          bash src/diagnose.sh build.log diagnostics.txt || true
+          if [ -f diagnostics.txt ]; then
+            { echo '```'; head -n 200 diagnostics.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Unggah laporan diagnostik
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostik-build
+          path: |
+            diagnostics.txt
+            build.log
+          if-no-files-found: ignore
+
+      - name: Unggah modul
         uses: actions/upload-artifact@v4
         with:
           name: uac2-virtual-modul
