@@ -1,0 +1,76 @@
+name: Build modul soundcard USB virtual
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag Release tempat paket sumber Samsung diunggah (mis. src)"
+        default: "src"
+        required: true
+      asset_name:
+        description: "Nama file paket sumber di Release (mis. SM-M315F_xxx.zip)"
+        required: true
+      kernel_url:
+        description: "Opsional: URL langsung ke paket (kosongkan bila pakai Release)"
+        default: ""
+        required: false
+      expect_release:
+        description: "Versi kernel yang harus cocok (hasil uname -r di HP)"
+        default: "4.14.113-24824147"
+        required: true
+      compiler:
+        description: "Kompiler"
+        type: choice
+        options: [gcc, clang]
+        default: gcc
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cek config bawaan HP
+        run: |
+          if [ ! -s config/stock_config ]; then
+            echo "::error::Berkas config/stock_config belum ada. Buat di HP: zcat /proc/config.gz > /sdcard/Download/stock_config lalu unggah ke folder config/"
+            exit 1
+          fi
+
+      - name: Pasang alat build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu bc bison flex libssl-dev libelf-dev make clang lld llvm kmod unzip file
+
+      - name: Unduh paket sumber kernel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KERNEL_URL: ${{ inputs.kernel_url }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: |
+          mkdir -p dl
+          if [ -n "$KERNEL_URL" ]; then
+            curl -fL --retry 3 -o dl/source.pkg "$KERNEL_URL"
+          else
+            gh release download "$RELEASE_TAG" -p "$ASSET_NAME" -D dl
+            mv "dl/$ASSET_NAME" dl/source.pkg
+          fi
+          ls -lh dl
+
+      - name: Build modul
+        env:
+          EXPECT_RELEASE: ${{ inputs.expect_release }}
+          COMPILER: ${{ inputs.compiler }}
+        run: bash src/build.sh dl/source.pkg
+
+      - name: Unggah hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: uac2-virtual-modul
+          path: dist/*
+          if-no-files-found: error

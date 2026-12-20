@@ -1,0 +1,3 @@
+Buat berkas bernama "stock_config" (tanpa ekstensi) di folder ini.
+Di HP (Termux): zcat /proc/config.gz > /sdcard/Download/stock_config
+Lalu unggah berkas itu ke folder config/ di repo GitHub.
