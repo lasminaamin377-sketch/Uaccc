@@ -1,0 +1,61 @@
+name: Ekstrak zip ke repo
+
+# Cara pakai:
+#   1. Unggah uac2-virtual.zip ke folder paling luar repo.
+#   2. Unggah berkas ini sebagai .github/workflows/extract.yml
+#   3. Actions > "Ekstrak zip ke repo" > Run workflow
+# Hasil ekstrak di-commit ke repo. Folder .github tidak disalin (GitHub melarang
+# token bawaan mengubah workflow), jadi build.yml disimpan di folder salin-ke-workflows/.
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_name:
+        description: "Nama file zip di folder paling luar repo"
+        default: "uac2-virtual.zip"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak
+        env:
+          ZIP_NAME: ${{ inputs.zip_name }}
+        run: |
+          if [ ! -f "$ZIP_NAME" ]; then
+            echo "::error::$ZIP_NAME tidak ada di folder paling luar repo."
+            exit 1
+          fi
+          rm -rf /tmp/ex
+          unzip -q "$ZIP_NAME" -d /tmp/ex
+          B="$(find /tmp/ex -type f -path '*/src/build.sh' | head -n1)"
+          if [ -z "$B" ]; then
+            echo "::error::src/build.sh tidak ada di dalam zip. Itu zip yang benar?"
+            exit 1
+          fi
+          PROJ="$(dirname "$(dirname "$B")")"
+          rsync -a --exclude '.github' "$PROJ"/ ./
+          if [ -f "$PROJ/.github/workflows/build.yml" ]; then
+            mkdir -p salin-ke-workflows
+            cp "$PROJ/.github/workflows/build.yml" salin-ke-workflows/build.yml
+          fi
+          chmod +x src/build.sh device/*.sh
+          find . -path ./.git -prune -o -type f -print | sort
+
+      - name: Commit hasil
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan."
+          else
+            git commit -m "Ekstrak zip"
+            git push
+          fi
