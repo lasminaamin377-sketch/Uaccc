@@ -40,6 +40,8 @@ hint 'kernelrelease .*tidak sama' "Versi hasil build tidak sama dengan uname -r.
 hint 'vermagic .*tidak diawali' "vermagic modul berbeda dari kernel HP; modul tidak akan mau dimuat. Cek bagian 7."
 hint 'multiple definition of .yylloc|yylloc' "Masalah alat build lama vs baru (dtc). Coba jalankan ulang dengan compiler=clang."
 hint 'fatal error: .*\.h: No such file' "Header kernel tidak ditemukan. Biasanya versi sumber berbeda dari yang dibayangkan skrip (mis. u_audio.h tidak ada di kernel ini); kirim bagian 6 laporan ke Claude."
+hint 'toolchain/.*(clang|gcc).*No such file' "Makefile Samsung menunjuk kompiler bawaan di folder toolchain/ yang tidak ada di paket. build.sh versi baru sudah menimpa CC dari baris perintah; pastikan build.sh terbaru yang dipakai."
+hint 'Cannot use CONFIG_CC_STACKPROTECTOR' "Kompiler tidak berfungsi (opsi stack protector ditolak). Biasanya CC salah atau tidak ditemukan."
 hint 'No rule to make target' "Ada berkas sumber/header yang hilang atau salah jalur. Lihat error pertama di bagian 3."
 hint 'undefined reference|Unknown symbol|undefined!' "Ada simbol kernel yang tidak ditemukan. Biasanya config tidak cocok dengan sumber."
 hint 'unknown argument|unsupported option|unknown warning option' "Versi kompiler terlalu baru/lama untuk opsi kernel ini. Coba ganti compiler (gcc <-> clang)."
@@ -78,6 +80,10 @@ KEYS='^(# )?CONFIG_(LOCALVERSION|LOCALVERSION_AUTO|MODVERSIONS|MODULE_SIG|MODULE
 for c in "$STOCK" "$W/out/.config"; do
   if [ -f "$c" ]; then echo "--- $c"; grep -E "$KEYS" "$c"; fi
 done
+echo
+
+echo "--- Perbedaan config stock vs hasil build (maks 80 baris, '<' = stock, '>' = hasil):"
+if [ -f "$LOG" ]; then sed -n '/^== 2b/,/^== 3/p' "$LOG" | sed '1d;$d' | head -n 80; fi
 echo
 
 echo "=== 6. SUMBER YANG DIPAKAI ==="

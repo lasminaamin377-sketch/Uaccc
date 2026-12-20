@@ -5,7 +5,7 @@ set -euo pipefail
 
 ARCHIVE="$1"
 EXPECT="${EXPECT_RELEASE:-4.14.113-24824147}"
-CHOICE="${COMPILER:-gcc}"
+CHOICE="${COMPILER:-clang}"
 ROOT="$(pwd)"
 WORK="$ROOT/work"
 OUT="$WORK/out"
@@ -39,13 +39,26 @@ echo "Sumber kernel: $KDIR"
 grep -q '^CONFIG_USB=y' "$STOCK" || { echo "::error::CONFIG_USB bukan =y di config; dummy_hcd butuh sisi host USB"; exit 1; }
 grep -E '^CONFIG_(MODULE_SIG|MODVERSIONS|CFI_CLANG|LOCALVERSION)' "$STOCK" || true
 
-MK=(make -C "$KDIR" O="$OUT" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
+# Makefile Samsung menunjuk kompiler bawaan di folder toolchain/ yang TIDAK ikut
+# paket sumber, jadi semua alat ditimpa lewat baris perintah.
+X=aarch64-linux-gnu-
+MK=(make -C "$KDIR" O="$OUT" ARCH=arm64 CROSS_COMPILE=$X
+    LD=${X}ld AR=${X}ar NM=${X}nm OBJCOPY=${X}objcopy OBJDUMP=${X}objdump
+    STRIP=${X}strip READELF=${X}readelf
     HOST_EXTRACFLAGS="-fcommon -Wno-error" KCFLAGS="-Wno-error" KBUILD_MODPOST_WARN=1)
-if [ "$CHOICE" = "clang" ]; then MK+=(CC=clang LD=ld.lld); fi
+if [ "$CHOICE" = "clang" ]; then
+  MK+=(CC=clang CLANG_TRIPLE=$X)
+else
+  MK+=(CC=${X}gcc)
+fi
+echo "Perintah make: ${MK[*]}"
 
 # Perbaikan umum agar kernel lama bisa dibuild dengan alat baru
 sed -i -E 's/^YYLTYPE yylloc;/extern YYLTYPE yylloc;/' "$KDIR"/scripts/dtc/dtc-lexer.lex.c_shipped 2>/dev/null || true
 
+AMV="$(sed -n 's/^CONFIG_ANDROID_MAJOR_VERSION="\(.*\)"/\1/p' "$STOCK" | head -n1)"
+export ANDROID_MAJOR_VERSION="${AMV:-s}"
+echo "ANDROID_MAJOR_VERSION=$ANDROID_MAJOR_VERSION"
 echo "== 2. Menyiapkan config"
 cp "$STOCK" "$OUT/.config"
 "${MK[@]}" olddefconfig
@@ -63,6 +76,9 @@ if [ "$REL" != "$EXPECT" ]; then
   echo "::error::kernelrelease ($REL) tidak sama dengan $EXPECT. Modul tidak akan mau dimuat."
   exit 1
 fi
+
+echo "== 2b. Perbedaan config (stock vs hasil olddefconfig)"
+diff <(grep -E '^(# )?CONFIG_' "$STOCK" | sort) <(grep -E '^(# )?CONFIG_' "$OUT/.config" | sort) | head -n 80 || true
 
 echo "== 3. modules_prepare"
 touch "$OUT/Module.symvers"
