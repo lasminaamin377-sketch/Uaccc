@@ -45,7 +45,7 @@ X=aarch64-linux-gnu-
 MK=(make -C "$KDIR" O="$OUT" ARCH=arm64 CROSS_COMPILE=$X
     LD=${X}ld AR=${X}ar NM=${X}nm OBJCOPY=${X}objcopy OBJDUMP=${X}objdump
     STRIP=${X}strip READELF=${X}readelf
-    HOST_EXTRACFLAGS="-fcommon -Wno-error -I$KDIR/security/selinux/include -I$KDIR/include -I$OUT/include" KCFLAGS="-Wno-error" KBUILD_MODPOST_WARN=1)
+    HOST_EXTRACFLAGS="-fcommon -Wno-error -I$KDIR/security/selinux/include" KCFLAGS="-Wno-error" KBUILD_MODPOST_WARN=1)
 if [ "$CHOICE" = "clang" ]; then
   MK+=(CC=clang CLANG_TRIPLE=$X)
 else
