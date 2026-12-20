@@ -21,8 +21,8 @@ on:
       compiler:
         description: "Kompiler"
         type: choice
-        options: [gcc, clang]
-        default: gcc
+        options: [clang, gcc]
+        default: clang
 
 permissions:
   contents: read
