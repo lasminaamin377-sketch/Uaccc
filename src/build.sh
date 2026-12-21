@@ -45,7 +45,7 @@ X=aarch64-linux-gnu-
 MK=(make -C "$KDIR" O="$OUT" ARCH=arm64 CROSS_COMPILE=$X
     LD=${X}ld AR=${X}ar NM=${X}nm OBJCOPY=${X}objcopy OBJDUMP=${X}objdump
     STRIP=${X}strip READELF=${X}readelf
-    HOST_EXTRACFLAGS="-fcommon -Wno-error -I$KDIR/security/selinux/include" KCFLAGS="-Wno-error" KBUILD_MODPOST_WARN=1)
+    HOST_EXTRACFLAGS="-fcommon -Wno-error" KCFLAGS="-Wno-error" KBUILD_MODPOST_WARN=1)
 if [ "$CHOICE" = "clang" ]; then
   MK+=(CC=clang CLANG_TRIPLE=$X)
 else
@@ -55,6 +55,11 @@ echo "Perintah make: ${MK[*]}"
 
 # Perbaikan umum agar kernel lama bisa dibuild dengan alat baru
 sed -i -E 's/^YYLTYPE yylloc;/extern YYLTYPE yylloc;/' "$KDIR"/scripts/dtc/dtc-lexer.lex.c_shipped 2>/dev/null || true
+
+# SELinux tidak ikut dibutuhkan untuk modul luar; programnya (genheaders) gagal
+# dikompilasi dengan header host baru, jadi dilewati saja.
+sed -i '/CONFIG_SECURITY_SELINUX).*selinux/d' "$KDIR/scripts/Makefile" || true
+grep -n 'selinux' "$KDIR/scripts/Makefile" || echo "scripts/Makefile: selinux sudah tidak dibangun"
 
 AMV="$(sed -n 's/^CONFIG_ANDROID_MAJOR_VERSION="\(.*\)"/\1/p' "$STOCK" | head -n1)"
 export ANDROID_MAJOR_VERSION="${AMV:-s}"
