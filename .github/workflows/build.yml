@@ -65,6 +65,40 @@ jobs:
             ls -lh dl
           } 2>&1 | tee unduh.log
 
+      # Tambalan otomatis: taruh file .c/.h pengganti di folder patch/
+      # (atau dummy_hcd.c di folder utama). Tidak perlu mengubah yml lagi.
+      - name: Siapkan tambalan
+        run: |
+          mkdir -p "$RUNNER_TEMP/shim"
+          cat > "$RUNNER_TEMP/shim/make" <<'EOS'
+          #!/bin/bash
+          dirs=("$PWD"); c="$PWD"; prev=""
+          for a in "$@"; do
+            if [ "$prev" = "-C" ]; then c="$a"; dirs+=("$a"); fi
+            case "$a" in M=*) m="${a#M=}"; dirs+=("$m" "$c/$m");; esac
+            prev="$a"
+          done
+          shopt -s nullglob
+          for f in "$GITHUB_WORKSPACE"/dummy_hcd.c "$GITHUB_WORKSPACE"/patch/*.[ch]; do
+            [ -f "$f" ] || continue
+            n="$(basename "$f")"
+            for d in "${dirs[@]}"; do
+              for t in "$d/$n" "$d/drivers/usb/gadget/udc/$n" "$d/drivers/usb/gadget/function/$n" "$d/sound/drivers/$n"; do
+                [ -f "$t" ] || continue
+                [ "$t" -ef "$f" ] && continue
+                if ! cmp -s "$f" "$t"; then
+                  cp "$f" "$t"
+                  echo "TAMBALAN: $n -> $t" >&2
+                fi
+                echo "$n" >> "$RUNNER_TEMP/tambalan.ok"
+              done
+            done
+          done
+          exec /usr/bin/make "$@"
+          EOS
+          chmod +x "$RUNNER_TEMP/shim/make"
+          echo "$RUNNER_TEMP/shim" >> "$GITHUB_PATH"
+
       - name: Build modul
         id: build
         shell: bash
@@ -74,6 +108,13 @@ jobs:
         run: |
           set -o pipefail
           bash src/build.sh dl/source.pkg 2>&1 | tee build.log
+
+      - name: Pastikan tambalan terpakai
+        run: |
+          if ! grep -qx dummy_hcd.c "$RUNNER_TEMP/tambalan.ok" 2>/dev/null; then
+            echo "::error::dummy_hcd.c tambalan tidak terpakai. Cek lokasi file dan src/build.sh"
+            exit 1
+          fi
 
       - name: Laporan diagnostik
         if: ${{ always() }}
