@@ -35,6 +35,7 @@ fi
 KDIR="${F%/drivers/usb/gadget/function/f_uac2.c}"
 echo "Sumber kernel: $KDIR"
 [ -f "$KDIR/drivers/usb/gadget/udc/dummy_hcd.c" ] || { echo "::error::dummy_hcd.c tidak ada di sumber"; exit 1; }
+bash "$ROOT/patch_hcd.sh" "$KDIR"
 
 grep -q '^CONFIG_USB=y' "$STOCK" || { echo "::error::CONFIG_USB bukan =y di config; dummy_hcd butuh sisi host USB"; exit 1; }
 grep -E '^CONFIG_(MODULE_SIG|MODVERSIONS|CFI_CLANG|LOCALVERSION)' "$STOCK" || true
