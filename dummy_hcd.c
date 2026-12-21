@@ -2658,7 +2658,12 @@ out:
 	return ret;
 }
 
+static int dummy_wake_lock(struct usb_hcd *hcd, int is_lock) { return 0; }
+static int dummy_l2_check(struct usb_hcd *hcd) { return 0; }
+
 static struct hc_driver dummy_hcd = {
+	.wake_lock = dummy_wake_lock,
+	.usb_l2_check = dummy_l2_check,
 	.description =		(char *) driver_name,
 	.product_desc =		"Dummy host controller",
 	.hcd_priv_size =	sizeof(struct dummy_hcd),
