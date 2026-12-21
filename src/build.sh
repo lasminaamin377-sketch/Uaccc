@@ -108,6 +108,29 @@ echo "--- Kbuild uac2:"; cat "$WORK/uac2/Kbuild"
 echo "== 5. Menyusun modul dummy_hcd"
 mkdir -p "$WORK/dummy"
 cp "$KDIR/drivers/usb/gadget/udc/dummy_hcd.c" "$WORK/dummy/"
+
+# Kernel Samsung memanggil hcd->driver->usb_l2_check() di hub_probe() tanpa
+# memeriksa kosong atau tidak. dummy_hcd biasa tidak mengisinya -> HP crash
+# (alamat 0x0). Isi dengan fungsi yang mengembalikan 0 (perilaku normal).
+HCDH="$KDIR/include/linux/usb/hcd.h"
+mkdir -p "$DIST"
+grep -n 'usb_l2_check' "$HCDH" | tee "$DIST/hcd_info.txt" || true
+if grep -q 'usb_l2_check' "$HCDH"; then
+  echo "Menambal dummy_hcd.c: usb_l2_check"
+  DH="$WORK/dummy/dummy_hcd.c"
+  # di sumber Samsung barisnya "static struct hc_driver dummy_hcd = {" (tanpa const)
+  sed -i -E '/^static (const )?struct hc_driver dummy_hcd/i static int dummy_usb_l2_check(struct usb_hcd *hcd)\n{\n\treturn 0;\n}\n' "$DH"
+  sed -i -E '/^[[:space:]]*\.product_desc[[:space:]]*=/i \\t.usb_l2_check =\t\tdummy_usb_l2_check,' "$DH"
+  N="$(grep -c 'dummy_usb_l2_check' "$DH" || true)"
+  if [ "$N" != "2" ]; then
+    echo "::error::penambalan usb_l2_check gagal (muncul $N kali, seharusnya 2)"
+    grep -n 'hc_driver\|product_desc' "$DH" || true
+    exit 1
+  fi
+  grep -n -B1 -A1 'dummy_usb_l2_check' "$DH"
+fi
+# Simpan struktur hc_driver Samsung untuk diperiksa bila masih ada crash
+sed -n '/^struct hc_driver {/,/^};/p' "$HCDH" >> "$DIST/hcd_info.txt" || true
 {
   echo 'obj-m += dummy_hcd.o'
   echo 'ccflags-y += -I$(srctree)/drivers/usb/core'
